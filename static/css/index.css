@@ -60,14 +60,14 @@ button.danger{background:none;color:var(--hit);border:1px solid var(--hit);opaci
 ::view-transition-group(*){animation-duration:.35s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
 /* Phase lighting: the playing card glows while voting, and takes the verdict's colour on reveal */
 #game[data-phase=voting]{--glow:#ffb347}
-#game[data-phase=reveal][data-verdict=hit]{--glow:#ffd166}
-#game[data-phase=reveal][data-verdict=mid]{--glow:var(--hit)}
-#game[data-phase=reveal][data-verdict=roast]{--glow:#6c7a96}
+#game[data-phase=reveal][data-verdict=banger]{--glow:#ffd166}
+#game[data-phase=reveal][data-verdict=solid]{--glow:var(--hit)}
+#game[data-phase=reveal][data-verdict=divider]{--glow:#a78bfa}
+#game[data-phase=reveal][data-verdict=roast]{--glow:#38bdf8}
 #game:not([data-phase=queue]) #now{border-color:var(--glow);box-shadow:0 0 24px -6px var(--glow)}
 #game[data-phase=voting] #now{animation:listen 2.4s ease-in-out infinite}
 @keyframes listen{50%{box-shadow:0 0 34px -4px var(--glow)}}
-#game[data-phase=reveal][data-verdict=hit] .big{color:#ffd166}
-#game[data-phase=reveal][data-verdict=roast] .big{color:#9aa6bf}
+#game[data-phase=reveal]:not([data-verdict=solid]) .big{color:var(--glow)}
 /* Card contents slide in when they change */
 @keyframes phaseIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 #now.enter>*{animation:phaseIn .3s ease-out both}
@@ -121,3 +121,38 @@ button.lock:active{transform:translateY(4px);box-shadow:0 1px 0 #a3264d,0 2px 6p
 button.lock.locked{background:#2fbf71;box-shadow:0 5px 0 #1d7a48,0 0 0 0 #2fbf7188;animation:ring 1s ease-out}
 @keyframes ring{to{box-shadow:0 5px 0 #1d7a48,0 0 0 12px #2fbf7100}}
 @media (prefers-reduced-motion:reduce){.slider .score.bump,button.lock.locked{animation:none}button.lock:active{transform:none}}
+
+/* ---- Card depth: canvas → card → hero ---- */
+:root{--bg:#120c1f;--surface-1:#221639;--surface-2:#2d1d4b;--rim:rgba(255,255,255,.18);--edge:rgba(255,255,255,.07);--card-shadow:0 8px 24px rgba(0,0,0,.35);--hero-shadow:0 18px 40px rgba(0,0,0,.5)}
+body{background:radial-gradient(120% 60% at 50% 0,#1d1430 0,var(--bg) 70%) fixed var(--bg)}
+input:not([type=range]){background:#0d0817}
+.card,#game>.card{background:var(--surface-1);border:1px solid var(--edge);border-radius:16px;box-shadow:var(--card-shadow)}
+#game>#now{background:linear-gradient(180deg,var(--surface-2),var(--surface-1));box-shadow:var(--hero-shadow)}
+#game:not([data-phase=queue]) #now{border-color:var(--glow);box-shadow:var(--hero-shadow),0 0 28px -6px var(--glow)}
+@keyframes listen{50%{box-shadow:var(--hero-shadow),0 0 38px -4px var(--glow)}}
+/* Supporting cards step back while a song is on stage; touching one brings it forward */
+#game>#queue,#game>#board,#game>#host{transition:opacity .4s ease,box-shadow .4s ease}
+#game:not([data-phase=queue])>#queue,#game[data-phase=reveal]>#host{opacity:.72;box-shadow:none}
+#game>.card:focus-within,#game>.card:hover{opacity:1}
+
+/* ---- Reveal drama ---- */
+.marquee{display:inline-block;margin:4px 0 8px;padding:6px 14px;border:2px solid var(--glow);border-radius:999px;color:var(--glow);font:400 18px/1.2 var(--poster);letter-spacing:.06em;text-transform:uppercase;box-shadow:0 0 16px -4px var(--glow),inset 0 0 12px -6px var(--glow)}
+.extremes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.extremes p{margin:0;padding:10px;border-radius:12px;background:#0d0817;border:1px solid var(--edge);font-size:13px;color:var(--mute)}
+.extremes b{display:block;color:var(--ink);font-size:16px;overflow-wrap:anywhere}
+.extremes span{font:400 22px/1 var(--poster)}
+.champ span{color:#ffd166}.exec span{color:#38bdf8}
+.bar i{background:var(--glow,var(--hit));box-shadow:0 0 8px var(--glow)}
+/* Beat 1: drumroll. Beat 2 (0.6s): score slams. Beat 3 (1s+): picker unmasks, badges land, meters cascade. */
+#now.enter .reveal .big{animation:drum .6s ease-in-out both,slam .5s cubic-bezier(.3,1.7,.5,1) .6s both}
+@keyframes drum{0%,100%{transform:scale(.92);text-shadow:0 0 0 var(--glow)}50%{transform:scale(1);text-shadow:0 0 24px var(--glow)}}
+@keyframes slam{0%{transform:scale(1.6);opacity:.3}60%{transform:scale(.92);opacity:1}100%{transform:scale(1)}}
+#now.enter .reveal .picker{display:inline-block;animation:unmask .5s ease-out 1s both}
+@keyframes unmask{from{opacity:0;filter:blur(6px);transform:scale(1.3)}}
+#now.enter .reveal .marquee{animation:stamp .45s cubic-bezier(.3,1.6,.5,1) 1s both}
+@keyframes stamp{from{opacity:0;transform:scale(1.8) rotate(-6deg)}}
+#now.enter .reveal .prediction,#now.enter .reveal .extremes{animation:phaseIn .4s ease-out 1.25s both}
+#now.enter .reveal .res{animation:phaseIn .3s ease-out calc(1.4s + var(--i) * .12s) both}
+#now.enter .reveal .bar i{animation:grow .7s ease-out calc(1.5s + var(--i) * .12s) both}
+#now.enter .reveal details{animation:phaseIn .4s ease-out 1.9s both}
+@media (prefers-reduced-motion:reduce){#game>.card{opacity:1!important}}

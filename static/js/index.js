@@ -47,11 +47,32 @@ window.addEventListener('online', () => poller.networkChanged(true));
 window.addEventListener('pagehide', () => poller.stop());
 window.addEventListener('pageshow', () => poller.start());
 
+// Verdict tier for a revealed average: drives the marquee badge and the card lighting.
+const TIERS = [
+  [9, 'banger', '👑 Certified banger'],
+  [7.5, 'solid', '🔥 Solid pick'],
+  [5, 'divider', '🤷 Room divider'],
+  [0, 'roast', '🗑️ Musical hurt feelings'],
+];
+function tier(avg) { return TIERS.find(t => avg >= t[0]); }
+
+// The kindest and harshest voter, by their average across categories.
+function extremes(c) {
+  const v = c.results.votes.map(x => ({name: x.name, avg: S.categories.reduce((a, k) => a + (+x.scores[k.id] || 0), 0) / (S.categories.length || 1)}));
+  if (v.length < 2) return '';
+  v.sort((a, b) => b.avg - a.avg);
+  const hi = v[0], lo = v[v.length - 1];
+  if (hi.avg === lo.avg) return '';
+  return `<div class="extremes"><p class="champ">💖 Champion <b>${esc(hi.name)}</b><span>${hi.avg.toFixed(1)}</span></p>` +
+    `<p class="exec">😈 Executioner <b>${esc(lo.name)}</b><span>${lo.avg.toFixed(1)}</span></p></div>`;
+}
+
 function results(c) {
   const r = c.results;
-  if (!r.votes.length) return '<p class="muted">No votes were cast.</p>';
+  if (!r.votes.length) return '<p class="muted">No votes were cast.</p>' + verdict(c);
   return `<div class="big">${r.avg.toFixed(1)}<small>/10</small></div>` +
-    S.categories.map(k => `<div class="res"><span>${esc(k.name)}</span><div class="bar"><i style="width:${r.cat[k.id] * 10}%"></i></div><b>${r.cat[k.id].toFixed(1)}</b></div>`).join('') +
+    `<p class="marquee">${tier(r.avg)[2]}</p>` + verdict(c) + extremes(c) +
+    S.categories.map((k, i) => `<div class="res" style="--i:${i}"><span>${esc(k.name)}</span><div class="bar"><i style="width:${r.cat[k.id] * 10}%"></i></div><b>${r.cat[k.id].toFixed(1)}</b></div>`).join('') +
     `<details open><summary>Who gave what</summary>` +
     `<p class="muted">${S.categories.map(k => esc(k.name)).join(', ')}</p>` +
     r.votes.map(v => `<p><b>${esc(v.name)}</b>: ${S.categories.map(k => v.scores[k.id]).join(', ')}</p>`).join('') + `</details>`;
@@ -70,7 +91,7 @@ function nowView(c) {
   if (!c) return ['none', '<h2>Now playing</h2><p class="muted">Waiting for the host to pick a song.</p>'];
   const by = c.revealed ? `picked by <b class="picker">${esc(c.submitter)}</b>` : c.own ? 'your pick' : 'mystery pick';
   const head = `<h2>${esc(c.title)}</h2><p class="muted">${c.artist ? esc(c.artist) + ', ' : ''}${by}${c.link ? ` (<a href="${esc(c.link)}" target="_blank" rel="noopener">listen</a>)` : ''}</p>`;
-  if (c.revealed) return ['rev' + c.id + JSON.stringify(c.results) + c.prediction, head + verdict(c) + results(c)];
+  if (c.revealed) return ['rev' + c.id + JSON.stringify(c.results) + c.prediction, `<div class="reveal">${head}${results(c)}</div>`];
   if (c.own) {
     const v = c.prediction != null ? c.prediction : 5;
     return ['own' + c.id + (c.prediction != null ? 1 : 0), head +
@@ -99,7 +120,7 @@ function render() {
   if (part('now', k, html)) {
     enter($('#now'));
     $('#now').querySelectorAll('input[type=range]').forEach(i => tint(i));
-    if (c && c.revealed) { countUp($('#now .big'), c.results.avg); haptic.reveal(); }
+    if (c && c.revealed) revealBeats(c);
   }
   voterChips(c);
 
@@ -159,7 +180,7 @@ function setPhase(p) {
   $('#game').dataset.phase = p;
   const c = S.songs.find(s => s.id === S.current);
   const avg = c && c.revealed && c.results.votes.length ? c.results.avg : null;
-  $('#game').dataset.verdict = avg == null ? '' : avg >= 7.5 ? 'hit' : avg < 5 ? 'roast' : 'mid';
+  $('#game').dataset.verdict = avg == null ? '' : tier(avg)[1];
   const f = $('#submit'), form = f.querySelector('form');
   const busy = [...form.querySelectorAll('input')].some(e => e.value || e === document.activeElement);
   if (!busy) f.open = p === 'queue';
@@ -168,7 +189,7 @@ function setPhase(p) {
 // Vibration where the browser supports it (Android Chrome); silently ignored elsewhere.
 const haptic = (() => {
   const buzz = p => { try { if (!calm.matches && navigator.vibrate) navigator.vibrate(p); } catch (e) {} };
-  return {tick: () => buzz(8), lock: () => buzz(35), reveal: () => buzz([25, 40, 25])};
+  return {tick: () => buzz(8), lock: () => buzz(35), drum: () => buzz([8, 40, 8, 40, 8, 40, 8]), reveal: () => buzz([25, 40, 25])};
 })();
 
 // Score colour runs from icy roast through lukewarm to fire.
@@ -192,9 +213,22 @@ function slide(input, badge, half) {
 // Replay the slide-in on a card whose contents just changed.
 function enter(el) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
 
+// Three-beat reveal: drumroll, score slam, then the picker unmasks (the CSS
+// staggers beat three). Reduced motion skips straight to the result.
+const SLAM_MS = 600;
+let slamTimer;
+function revealBeats(c) {
+  clearTimeout(slamTimer);
+  const el = $('#now .big');
+  if (!el || calm.matches) return;
+  el.firstChild.textContent = '?';
+  haptic.drum();
+  slamTimer = setTimeout(() => { countUp(el, c.results.avg); haptic.reveal(); }, SLAM_MS);
+}
+
 // Roll the big reveal number up from 0 to the final average.
 function countUp(el, to) {
-  if (!el || calm.matches) return;
+  if (!el || !el.isConnected || calm.matches) return;
   const num = el.firstChild, t0 = performance.now(), ms = 900;
   const step = t => {
     const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 3);
