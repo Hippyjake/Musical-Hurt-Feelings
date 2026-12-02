@@ -156,3 +156,20 @@ input:not([type=range]){background:#0d0817}
 #now.enter .reveal .bar i{animation:grow .7s ease-out calc(1.5s + var(--i) * .12s) both}
 #now.enter .reveal details{animation:phaseIn .4s ease-out 1.9s both}
 @media (prefers-reduced-motion:reduce){#game>.card{opacity:1!important}}
+
+/* Passive TV foundation only; existing player layout rules stay unchanged. */
+body[data-mode="tv"] #join,
+body[data-mode="tv"] #awards,
+body[data-mode="tv"] #who,
+body[data-mode="tv"] #submit,
+body[data-mode="tv"] #host,
+body[data-mode="tv"] #toast,
+body[data-mode="tv"] button,
+body[data-mode="tv"] input,
+body[data-mode="tv"] form,
+body[data-mode="tv"] .slider{display:none!important}
+/* Defense in depth: no pointer or keyboard-targetable controls are rendered. */
+body[data-mode="tv"] #game a,
+body[data-mode="tv"] #game summary{display:none!important}
+body[data-mode="tv"] #game{pointer-events:none}
+body[data-mode="tv"] .tv-breakdown h3{margin:12px 0 8px;font-size:16px;color:var(--mute)}

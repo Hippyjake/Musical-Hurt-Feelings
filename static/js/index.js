@@ -1,11 +1,15 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let me = JSON.parse(localStorage.getItem('mhf_me') || 'null');
-let pin = sessionStorage.getItem('mhf_pin') || '';
+// A TV is an anonymous, read-only viewer, even on a previously joined device.
+const tv = new URLSearchParams(window.location.search).has('tv');
+if (tv) document.body.dataset.mode = 'tv';
+let me = tv ? null : JSON.parse(localStorage.getItem('mhf_me') || 'null');
+let pin = tv ? '' : sessionStorage.getItem('mhf_pin') || '';
 let S = null;
 const sig = {};
 
 async function api(path, body) {
+  if (tv && body) throw new Error('The TV screen is display only.');
   const r = await fetch('/api/' + path, body ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)} : {});
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Something went wrong.');
@@ -32,7 +36,7 @@ async function poll({signal, isCurrent}) {
   stateETag = r.headers.get('ETag');
   S = next;
   const draw = () => { if (isCurrent()) render(); };
-  if (me && phase && phaseOf(S) !== phase && document.startViewTransition && !calm.matches) {
+  if ((me || tv) && phase && phaseOf(S) !== phase && document.startViewTransition && !calm.matches) {
     const t = document.startViewTransition(draw);
     t.ready.catch(() => {});
     t.finished.catch(() => {});
@@ -73,9 +77,9 @@ function results(c) {
   return `<div class="big">${r.avg.toFixed(1)}<small>/10</small></div>` +
     `<p class="marquee">${tier(r.avg)[2]}</p>` + verdict(c) + extremes(c) +
     S.categories.map((k, i) => `<div class="res" style="--i:${i}"><span>${esc(k.name)}</span><div class="bar"><i style="width:${r.cat[k.id] * 10}%"></i></div><b>${r.cat[k.id].toFixed(1)}</b></div>`).join('') +
-    `<details open><summary>Who gave what</summary>` +
+    (tv ? `<div class="tv-breakdown"><h3>Who gave what</h3>` : `<details open><summary>Who gave what</summary>`) +
     `<p class="muted">${S.categories.map(k => esc(k.name)).join(', ')}</p>` +
-    r.votes.map(v => `<p><b>${esc(v.name)}</b>: ${S.categories.map(k => v.scores[k.id]).join(', ')}</p>`).join('') + `</details>`;
+    r.votes.map(v => `<p><b>${esc(v.name)}</b>: ${S.categories.map(k => v.scores[k.id]).join(', ')}</p>`).join('') + (tv ? `</div>` : `</details>`);
 }
 
 // How close the submitter's guess landed. Only shown after the reveal.
@@ -90,8 +94,9 @@ function verdict(c) {
 function nowView(c) {
   if (!c) return ['none', '<h2>Now playing</h2><p class="muted">Waiting for the host to pick a song.</p>'];
   const by = c.revealed ? `picked by <b class="picker">${esc(c.submitter)}</b>` : c.own ? 'your pick' : 'mystery pick';
-  const head = `<h2>${esc(c.title)}</h2><p class="muted">${c.artist ? esc(c.artist) + ', ' : ''}${by}${c.link ? ` (<a href="${esc(c.link)}" target="_blank" rel="noopener">listen</a>)` : ''}</p>`;
+  const head = `<h2>${esc(c.title)}</h2><p class="muted">${c.artist ? esc(c.artist) + ', ' : ''}${by}${!tv && c.link ? ` (<a href="${esc(c.link)}" target="_blank" rel="noopener">listen</a>)` : ''}</p>`;
   if (c.revealed) return ['rev' + c.id + JSON.stringify(c.results) + c.prediction, `<div class="reveal">${head}${results(c)}</div>`];
+  if (tv) return ['tv' + c.id, head + '<div id="voters" class="chips"></div>'];
   if (c.own) {
     const v = c.prediction != null ? c.prediction : 5;
     return ['own' + c.id + (c.prediction != null ? 1 : 0), head +
@@ -107,13 +112,13 @@ function nowView(c) {
 }
 
 function render() {
-  if (me && !S.players.some(p => p.id === me.id && p.name === me.name)) { me = null; localStorage.removeItem('mhf_me'); }
-  $('#join').hidden = !!me;
-  if (!me && !$('#name').value) $('#name').value = localStorage.getItem('mhf_name') || '';
+  if (!tv && me && !S.players.some(p => p.id === me.id && p.name === me.name)) { me = null; localStorage.removeItem('mhf_me'); }
+  $('#join').hidden = tv || !!me;
+  if (!tv && !me && !$('#name').value) $('#name').value = localStorage.getItem('mhf_name') || '';
   showAwards();
-  $('#game').hidden = !me;
+  $('#game').hidden = !tv && !me;
   $('#who').innerHTML = me ? `Playing as ${esc(me.name)}<button class="link" onclick="leave()">not you?</button>` : '';
-  if (!me) return;
+  if (!tv && !me) return;
 
   const c = S.songs.find(s => s.id === S.current);
   const [k, html] = nowView(c);
@@ -132,14 +137,15 @@ function render() {
       `<div class="row"><span>${esc(s.title)}${s.artist ? ' by ' + esc(s.artist) : ''}<small>${s.own ? 'Your pick' : 'Mystery pick'}</small></span>` +
       '<span class="acts">' + (s.id === S.current ? '<em>Playing now</em>' : pin ? `<button class="sm" onclick="host('current',{song_id:${s.id}})">Play</button>` : '') +
       (pin ? `<button class="sm ghost" onclick="removeSong(${s.id})">Remove</button>` : '') + '</span></div>').join('')
-      : '<p class="muted">No songs yet. Submit the first one.</p>'));
+      : (tv ? '<p class="muted">No songs queued yet.</p>' : '<p class="muted">No songs yet. Submit the first one.</p>')));
 
   const r = S.songs.filter(s => s.revealed).sort((a, b) => b.results.avg - a.results.avg);
   part('board', JSON.stringify(r.map(s => [s.id, s.results.avg])),
-    '<h2>Leaderboard</h2><p><a href="/leaderboard">See every score</a></p>' + (r.length ? r.map((s, i) =>
+    '<h2>Leaderboard</h2>' + (tv ? '' : '<p><a href="/leaderboard">See every score</a></p>') + (r.length ? r.map((s, i) =>
       `<div class="row"><span>${i + 1}. ${esc(s.title)}<small>Submitted by ${esc(s.submitter)}</small></span><b>${s.results.avg.toFixed(1)}</b></div>`).join('')
       : '<p class="muted">Revealed songs show up here.</p>'));
 
+  if (tv) { $('#host').hidden = true; return; }
   $('#host').classList.toggle('on', !!pin);
   part('host', JSON.stringify([!!pin, S.current, c && c.revealed, S.players.map(p => p.id)]),
     pin ? (c && !c.revealed ? `<button style="margin-top:0" onclick="host('reveal')">Reveal scores</button>` : '<p class="muted">Pick a song from the queue to start the next round.</p>') +
@@ -181,6 +187,7 @@ function setPhase(p) {
   const c = S.songs.find(s => s.id === S.current);
   const avg = c && c.revealed && c.results.votes.length ? c.results.avg : null;
   $('#game').dataset.verdict = avg == null ? '' : tier(avg)[1];
+  if (tv) return;
   const f = $('#submit'), form = f.querySelector('form');
   const busy = [...form.querySelectorAll('input')].some(e => e.value || e === document.activeElement);
   if (!busy) f.open = p === 'queue';
@@ -188,7 +195,7 @@ function setPhase(p) {
 
 // Vibration where the browser supports it (Android Chrome); silently ignored elsewhere.
 const haptic = (() => {
-  const buzz = p => { try { if (!calm.matches && navigator.vibrate) navigator.vibrate(p); } catch (e) {} };
+  const buzz = p => { try { if (!tv && !calm.matches && navigator.vibrate) navigator.vibrate(p); } catch (e) {} };
   return {tick: () => buzz(8), lock: () => buzz(35), drum: () => buzz([8, 40, 8, 40, 8, 40, 8]), reveal: () => buzz([25, 40, 25])};
 })();
 
@@ -243,7 +250,7 @@ let awardsKey = null, awardsTimer;
 async function showAwards() {
   clearTimeout(awardsTimer);
   const box = $('#awards'), L = S.last_night;
-  if (me || !L || S.songs.length || Date.now() / 1000 - L.ended > 12 * 3600) { box.hidden = true; return; }
+  if (tv || me || !L || S.songs.length || Date.now() / 1000 - L.ended > 12 * 3600) { box.hidden = true; return; }
   // Unchanged state no longer redraws, so preserve the existing 12-hour expiry.
   awardsTimer = setTimeout(() => { box.hidden = true; }, Math.max(0, (L.ended + 12 * 3600) * 1000 - Date.now()));
   if (awardsKey !== L.id) {
@@ -288,6 +295,7 @@ async function host(action, extra = {}) {
   }
 }
 function unlock() {
+  if (tv) return;
   const p = prompt('Host PIN');
   if (p) { pin = p; sessionStorage.setItem('mhf_pin', p); host('check'); }
 }
