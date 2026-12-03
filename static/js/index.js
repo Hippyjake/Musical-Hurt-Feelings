@@ -8,6 +8,55 @@ let pin = tv ? '' : sessionStorage.getItem('mhf_pin') || '';
 let S = null;
 const sig = {};
 
+// Shared reveal clock: render only the information allowed in this beat.
+// Identical durations on phones and TV; polling arrival is not a server timestamp.
+const REVEAL_BEAT_MS = 1000;
+let revealClock = null, revealTimer = null;
+function revealBeat(song, now = performance.now()) {
+  if (!song || !song.revealed) return 0;
+  if (!revealClock || revealClock.id !== song.id) return 3;
+  return Math.min(3, 1 + Math.floor(Math.max(0, now - revealClock.started) / REVEAL_BEAT_MS));
+}
+function observeReveal(previous, next) {
+  const song = next.songs.find(s => s.id === next.current);
+  if (!song || !song.revealed) {
+    clearTimeout(revealTimer);
+    revealTimer = null;
+    revealClock = null;
+    return;
+  }
+  const before = previous && previous.songs.find(s => s.id === song.id);
+  if (!before || before.revealed) return; // Initial/reloaded results are immediate.
+  clearTimeout(revealTimer);
+  revealClock = {id: song.id, started: performance.now(), sounded: 1};
+  haptic.drum();
+  scheduleReveal();
+}
+function scheduleReveal() {
+  clearTimeout(revealTimer);
+  if (!revealClock) return;
+  const elapsed = Math.max(0, performance.now() - revealClock.started);
+  if (elapsed >= 2 * REVEAL_BEAT_MS) { revealTimer = null; return; }
+  const boundary = (Math.floor(elapsed / REVEAL_BEAT_MS) + 1) * REVEAL_BEAT_MS;
+  revealTimer = setTimeout(() => {
+    const song = S && S.songs.find(s => s.id === S.current);
+    if (!song || !revealClock || song.id !== revealClock.id || !song.revealed) return;
+    const beat = revealBeat(song);
+    if (beat >= 2 && revealClock.sounded === 1) {
+      revealClock.sounded = 2;
+      haptic.reveal();
+    }
+    render();
+    scheduleReveal();
+  }, Math.max(1, boundary - elapsed));
+}
+function visibleRevealed(st) {
+  // Neither leaderboard may leak the active score/picker before unmasking.
+  return st.songs.filter(s => s.revealed && revealBeat(s) === 3);
+}
+// End shared reveal clock.
+
+
 // TV-only presentation: no player registration, links, or write requests.
 if (tv) {
   $('#tv-join-url').textContent = window.location.origin;
@@ -19,7 +68,7 @@ function tvLobbyData(st) {
     players: st.players.map(p => ({id: p.id, name: p.name})),
     upcoming: st.songs.filter(s => !s.revealed && s.id !== st.current)
       .map(s => ({id: s.id, title: s.title, artist: s.artist})),
-    leaders: st.songs.filter(s => s.revealed)
+    leaders: visibleRevealed(st)
       .sort((a, b) => b.results.avg - a.results.avg || a.id - b.id).slice(0, 3)
       .map(s => ({id: s.id, title: s.title, submitter: s.submitter, avg: s.results.avg}))
   };
@@ -28,6 +77,13 @@ function renderTvLobby(p) {
   document.body.dataset.tvPhase = p;
   const lobby = p === 'queue', qr = $('#tv-qr');
   $('#tv-lobby').hidden = !lobby;
+  const sidebar = $('#tv-sidebar');
+  sidebar.hidden = lobby;
+  const boardHome = lobby ? $('.tv-lobby-right') : sidebar;
+  for (const id of ['tv-podium', 'tv-upnext']) {
+    const board = $('#' + id);
+    if (board.parentNode !== boardHome) boardHome.appendChild(board);
+  }
   $('#tv-qr-mini').hidden = lobby;
   const home = lobby ? $('#tv-welcome') : $('#tv-qr-mini');
   if (qr.parentNode !== home) home.appendChild(qr);
@@ -69,9 +125,10 @@ async function poll({signal, isCurrent}) {
   const next = await r.json();
   if (!isCurrent()) return;
   stateETag = r.headers.get('ETag');
+  observeReveal(S, next);
   S = next;
   const draw = () => { if (isCurrent()) render(); };
-  if ((me || tv) && phase && phaseOf(S) !== phase && document.startViewTransition && !calm.matches) {
+  if ((me || tv) && phase && phaseOf(S) !== phase && phaseOf(S) !== 'reveal' && document.startViewTransition && !calm.matches) {
     const t = document.startViewTransition(draw);
     t.ready.catch(() => {});
     t.finished.catch(() => {});
@@ -80,7 +137,10 @@ async function poll({signal, isCurrent}) {
 }
 const poller = createSmartRefresh({poll, visible: () => !document.hidden});
 function refresh() { stateETag = null; poller.refresh(); }
-document.addEventListener('visibilitychange', () => poller.visibilityChanged());
+document.addEventListener('visibilitychange', () => {
+  poller.visibilityChanged();
+  if (!document.hidden && S) { render(); scheduleReveal(); }
+});
 window.addEventListener('offline', () => poller.networkChanged(false));
 window.addEventListener('online', () => poller.networkChanged(true));
 window.addEventListener('pagehide', () => poller.stop());
@@ -106,15 +166,19 @@ function extremes(c) {
     `<p class="exec">😈 Executioner <b>${esc(lo.name)}</b><span>${lo.avg.toFixed(1)}</span></p></div>`;
 }
 
-function results(c) {
+function results(c, beat = revealBeat(c)) {
+  if (beat === 1) return '<p class="drumroll" role="status">Drumroll...</p>';
   const r = c.results;
-  if (!r.votes.length) return '<p class="muted">No votes were cast.</p>' + verdict(c);
-  return `<div class="big">${r.avg.toFixed(1)}<small>/10</small></div>` +
-    `<p class="marquee">${tier(r.avg)[2]}</p>` + verdict(c) + extremes(c) +
+  const score = `<div class="reveal-score"><div class="big">${r.avg.toFixed(1)}<small>/10</small></div>` +
+    `<p class="marquee">${tier(r.avg)[2]}</p></div>`;
+  if (beat === 2) return score;
+  const picked = `<p class="unmask">Picked by: <b class="picker">${esc(c.submitter)}</b></p>`;
+  if (!r.votes.length) return score + picked + '<p class="muted">No votes were cast.</p>';
+  return score + '<div class="reveal-details">' + picked + verdict(c) + extremes(c) +
     S.categories.map((k, i) => `<div class="res" style="--i:${i}"><span>${esc(k.name)}</span><div class="bar"><i style="width:${r.cat[k.id] * 10}%"></i></div><b>${r.cat[k.id].toFixed(1)}</b></div>`).join('') +
     (tv ? `<div class="tv-breakdown"><h3>Who gave what</h3>` : `<details open><summary>Who gave what</summary>`) +
     `<p class="muted">${S.categories.map(k => esc(k.name)).join(', ')}</p>` +
-    r.votes.map(v => `<p><b>${esc(v.name)}</b>: ${S.categories.map(k => v.scores[k.id]).join(', ')}</p>`).join('') + (tv ? `</div>` : `</details>`);
+    r.votes.map(v => `<p><b>${esc(v.name)}</b>: ${S.categories.map(k => v.scores[k.id]).join(', ')}</p>`).join('') + (tv ? `</div>` : `</details>`) + '</div>';
 }
 
 // How close the submitter's guess landed. Only shown after the reveal.
@@ -123,15 +187,21 @@ function verdict(c) {
   if (p == null || !c.results.votes.length) return '';
   const off = p - c.results.avg;
   const tag = Math.abs(off) <= 0.5 ? 'spot on 🎯' : Math.abs(off) <= 1.5 ? 'close' : off > 0 ? 'delusional 🤡' : 'too humble 😇';
-  return `<p class="prediction">${esc(c.submitter)} predicted ${p.toFixed(1)}, ${tag}</p>`;
+  return `<p class="prediction">${esc(c.submitter)} predicted ${p.toFixed(1)} vs. ${c.results.avg.toFixed(1)} actual — ${tag}</p>`;
 }
 
 function nowView(c) {
   if (!c) return ['none', '<h2>Now playing</h2><p class="muted">Waiting for the host to pick a song.</p>'];
-  const by = c.revealed ? `picked by <b class="picker">${esc(c.submitter)}</b>` : c.own ? 'your pick' : 'mystery pick';
-  const head = `<h2>${esc(c.title)}</h2><p class="muted">${c.artist ? esc(c.artist) + ', ' : ''}${by}${!tv && c.link ? ` (<a href="${esc(c.link)}" target="_blank" rel="noopener">listen</a>)` : ''}</p>`;
-  if (c.revealed) return ['rev' + c.id + JSON.stringify(c.results) + c.prediction, `<div class="reveal">${head}${results(c)}</div>`];
-  if (tv) return ['tv' + c.id, head + '<div id="voters" class="chips"></div>'];
+  const by = c.own ? 'your pick' : 'mystery pick';
+  const head = `<h2>${esc(c.title)}</h2><p class="muted">${c.artist ? esc(c.artist) : ''}${c.revealed || tv ? '' : (c.artist ? ', ' : '') + by}${!tv && c.link ? ` (<a href="${esc(c.link)}" target="_blank" rel="noopener">listen</a>)` : ''}</p>`;
+  if (c.revealed) {
+    const beat = revealBeat(c);
+    const animated = revealClock && revealClock.id === c.id;
+    return ['rev' + c.id + ':' + beat + JSON.stringify(c.results) + c.prediction + c.submitter,
+      `<div class="reveal${animated ? ' reveal-live' : ''}" data-beat="${beat}">${head}${results(c, beat)}</div>`];
+  }
+  if (tv) return ['tv' + c.id, '<p class="tv-trial">Song on Trial</p>' + head +
+    '<p class="tv-poker">🤫 Submitter is in this room... Keep your poker face.</p><div id="voters" class="chips"></div>'];
   if (c.own) {
     const v = c.prediction != null ? c.prediction : 5;
     return ['own' + c.id + (c.prediction != null ? 1 : 0), head +
@@ -158,9 +228,9 @@ function render() {
   const c = S.songs.find(s => s.id === S.current);
   const [k, html] = nowView(c);
   if (part('now', k, html)) {
-    enter($('#now'));
+    if (!c || !c.revealed) enter($('#now'));
+    else $('#now').classList.remove('enter');
     $('#now').querySelectorAll('input[type=range]').forEach(i => tint(i));
-    if (c && c.revealed) revealBeats(c);
   }
   voterChips(c);
 
@@ -175,8 +245,8 @@ function render() {
       (pin ? `<button class="sm ghost" onclick="removeSong(${s.id})">Remove</button>` : '') + '</span></div>').join('')
       : (tv ? '<p class="muted">No songs queued yet.</p>' : '<p class="muted">No songs yet. Submit the first one.</p>')));
 
-  const r = S.songs.filter(s => s.revealed).sort((a, b) => b.results.avg - a.results.avg);
-  part('board', JSON.stringify(r.map(s => [s.id, s.results.avg])),
+  const r = visibleRevealed(S).sort((a, b) => b.results.avg - a.results.avg);
+  part('board', JSON.stringify(r.map(s => [s.id, s.results.avg, s.title, s.submitter])),
     '<h2>Leaderboard</h2>' + (tv ? '' : '<p><a href="/leaderboard">See every score</a></p>') + (r.length ? r.map((s, i) =>
       `<div class="row"><span>${i + 1}. ${esc(s.title)}<small>Submitted by ${esc(s.submitter)}</small></span><b>${s.results.avg.toFixed(1)}</b></div>`).join('')
       : '<p class="muted">Revealed songs show up here.</p>'));
@@ -217,12 +287,14 @@ function voterChips(c) {
 // once a song starts, unless someone is in the middle of filling it in.
 let phase = null, hostOpen = false;
 function setPhase(p) {
+  const current = S.songs.find(s => s.id === S.current);
+  const beat = revealBeat(current);
+  const avg = current && current.revealed && beat >= 2 ? current.results.avg : null;
+  $('#game').dataset.beat = String(beat);
+  $('#game').dataset.verdict = avg == null ? '' : tier(avg)[1];
   if (p === phase) return;
   phase = p;
   $('#game').dataset.phase = p;
-  const c = S.songs.find(s => s.id === S.current);
-  const avg = c && c.revealed && c.results.votes.length ? c.results.avg : null;
-  $('#game').dataset.verdict = avg == null ? '' : tier(avg)[1];
   if (tv) return;
   const f = $('#submit'), form = f.querySelector('form');
   const busy = [...form.querySelectorAll('input')].some(e => e.value || e === document.activeElement);
@@ -255,32 +327,6 @@ function slide(input, badge, half) {
 
 // Replay the slide-in on a card whose contents just changed.
 function enter(el) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
-
-// Three-beat reveal: drumroll, score slam, then the picker unmasks (the CSS
-// staggers beat three). Reduced motion skips straight to the result.
-const SLAM_MS = 600;
-let slamTimer;
-function revealBeats(c) {
-  clearTimeout(slamTimer);
-  const el = $('#now .big');
-  if (!el || calm.matches) return;
-  el.firstChild.textContent = '?';
-  haptic.drum();
-  slamTimer = setTimeout(() => { countUp(el, c.results.avg); haptic.reveal(); }, SLAM_MS);
-}
-
-// Roll the big reveal number up from 0 to the final average.
-function countUp(el, to) {
-  if (!el || !el.isConnected || calm.matches) return;
-  const num = el.firstChild, t0 = performance.now(), ms = 900;
-  const step = t => {
-    const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 3);
-    num.textContent = (to * e).toFixed(1);
-    if (k < 1) requestAnimationFrame(step);
-  };
-  num.textContent = '0.0';
-  requestAnimationFrame(step);
-}
 
 let awardsKey = null, awardsTimer;
 async function showAwards() {
