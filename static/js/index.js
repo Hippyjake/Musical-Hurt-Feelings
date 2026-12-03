@@ -8,6 +8,41 @@ let pin = tv ? '' : sessionStorage.getItem('mhf_pin') || '';
 let S = null;
 const sig = {};
 
+// TV-only presentation: no player registration, links, or write requests.
+if (tv) {
+  $('#tv-join-url').textContent = window.location.origin;
+  try { $('#tv-qr-image').innerHTML = createJoinQR(window.location.origin); }
+  catch (e) { $('#tv-qr-image').textContent = 'Join at the address below'; }
+}
+function tvLobbyData(st) {
+  return {
+    players: st.players.map(p => ({id: p.id, name: p.name})),
+    upcoming: st.songs.filter(s => !s.revealed && s.id !== st.current)
+      .map(s => ({id: s.id, title: s.title, artist: s.artist})),
+    leaders: st.songs.filter(s => s.revealed)
+      .sort((a, b) => b.results.avg - a.results.avg || a.id - b.id).slice(0, 3)
+      .map(s => ({id: s.id, title: s.title, submitter: s.submitter, avg: s.results.avg}))
+  };
+}
+function renderTvLobby(p) {
+  document.body.dataset.tvPhase = p;
+  const lobby = p === 'queue', qr = $('#tv-qr');
+  $('#tv-lobby').hidden = !lobby;
+  $('#tv-qr-mini').hidden = lobby;
+  const home = lobby ? $('#tv-welcome') : $('#tv-qr-mini');
+  if (qr.parentNode !== home) home.appendChild(qr);
+  const data = tvLobbyData(S);
+  part('tv-players', JSON.stringify(data.players), data.players.length
+    ? data.players.map(player => `<span class="tv-player">${esc(player.name)}</span>`).join('')
+    : '<p class="muted">Waiting for players to join.</p>');
+  part('tv-upnext', JSON.stringify(data.upcoming), '<h2>Up next</h2>' + (data.upcoming.length
+    ? data.upcoming.map(song => `<div class="tv-song"><span><b>${esc(song.title)}</b>${song.artist ? `<small>${esc(song.artist)}</small>` : ''}</span><span class="tv-mystery">Mystery pick</span></div>`).join('')
+    : '<p class="muted">No songs queued yet.</p>'));
+  part('tv-podium', JSON.stringify(data.leaders), '<h2>Top 3</h2>' + (data.leaders.length
+    ? '<div class="tv-podium-grid">' + data.leaders.map((song, i) => `<article class="tv-place tv-place-${i + 1}"><span class="tv-rank">${i + 1}</span><b class="tv-podium-score">${song.avg.toFixed(1)}<small>/10</small></b><h3>${esc(song.title)}</h3><p>${esc(song.submitter)}</p></article>`).join('') + '</div>'
+    : '<p class="muted">Revealed songs show up here.</p>'));
+}
+
 async function api(path, body) {
   if (tv && body) throw new Error('The TV screen is display only.');
   const r = await fetch('/api/' + path, body ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)} : {});
@@ -130,6 +165,7 @@ function render() {
   voterChips(c);
 
   setPhase(!c ? 'queue' : c.revealed ? 'reveal' : 'voting');
+  if (tv) renderTvLobby(phase);
 
   const q = S.songs.filter(s => !s.revealed);
   part('queue-list', JSON.stringify([q.map(s => s.id), S.current, !!pin]),

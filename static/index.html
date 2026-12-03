@@ -14,6 +14,7 @@
     <h1><span>Musical</span> <span>Hurt</span> <span>Feelings</span></h1>
   </div>
   <p id="who"></p>
+  <div id="tv-qr-mini" hidden></div>
 </header>
 <main>
   <section id="awards" class="card" hidden></section>
@@ -24,6 +25,27 @@
       <button>Join game</button>
     </form>
     <p class="tv-launch"><a href="/?tv" target="_blank" rel="noopener">📺 Open Living Room TV Screen</a></p>
+  </section>
+
+  <section id="tv-lobby" hidden>
+    <div class="tv-lobby-left">
+      <section id="tv-welcome" aria-labelledby="tv-join-title">
+        <h2 id="tv-join-title">Scan to join</h2>
+        <div id="tv-qr">
+          <div id="tv-qr-image"></div>
+          <p class="tv-qr-label">Scan to join</p>
+          <p id="tv-join-url"></p>
+        </div>
+      </section>
+      <section class="tv-roster" aria-labelledby="tv-roster-title">
+        <h2 id="tv-roster-title">Connected players</h2>
+        <div id="tv-players"></div>
+      </section>
+    </div>
+    <div class="tv-lobby-right">
+      <section id="tv-upnext" aria-label="Upcoming songs"></section>
+      <section id="tv-podium" aria-label="Top three songs"></section>
+    </div>
   </section>
 
   <div id="game" hidden>
@@ -48,6 +70,7 @@
 
 <script src="/static/js/awards.js"></script>
 <script src="/static/js/smart-refresh.js"></script>
+<script src="/static/js/qr.js"></script>
 <script src="/static/js/index.js"></script>
 </body>
 </html>
