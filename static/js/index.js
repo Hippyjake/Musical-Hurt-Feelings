@@ -63,11 +63,14 @@ if (tv) {
   try { $('#tv-qr-image').innerHTML = createJoinQR(window.location.origin); }
   catch (e) { $('#tv-qr-image').textContent = 'Join at the address below'; }
 }
+const TV_UPNEXT_LIMIT = 3;
 function tvLobbyData(st) {
+  const queued = st.songs.filter(s => !s.revealed && s.id !== st.current)
+    .map(s => ({id: s.id, title: s.title, artist: s.artist}));
   return {
     players: st.players.map(p => ({id: p.id, name: p.name})),
-    upcoming: st.songs.filter(s => !s.revealed && s.id !== st.current)
-      .map(s => ({id: s.id, title: s.title, artist: s.artist})),
+    upcoming: queued.slice(0, TV_UPNEXT_LIMIT),
+    upcomingExtra: Math.max(0, queued.length - TV_UPNEXT_LIMIT),
     leaders: visibleRevealed(st)
       .sort((a, b) => b.results.avg - a.results.avg || a.id - b.id).slice(0, 3)
       .map(s => ({id: s.id, title: s.title, submitter: s.submitter, avg: s.results.avg}))
@@ -91,8 +94,9 @@ function renderTvLobby(p) {
   part('tv-players', JSON.stringify(data.players), data.players.length
     ? data.players.map(player => `<span class="tv-player">${esc(player.name)}</span>`).join('')
     : '<p class="muted">Waiting for players to join.</p>');
-  part('tv-upnext', JSON.stringify(data.upcoming), '<h2>Up next</h2>' + (data.upcoming.length
-    ? data.upcoming.map(song => `<div class="tv-song"><span><b>${esc(song.title)}</b>${song.artist ? `<small>${esc(song.artist)}</small>` : ''}</span><span class="tv-mystery">Mystery pick</span></div>`).join('')
+  part('tv-upnext', JSON.stringify(data.upcoming) + ':' + data.upcomingExtra, '<h2>Up next</h2>' + (data.upcoming.length
+    ? data.upcoming.map(song => `<div class="tv-song"><span><b>${esc(song.title)}</b>${song.artist ? `<small>${esc(song.artist)}</small>` : ''}</span><span class="tv-mystery">Mystery pick</span></div>`).join('') +
+      (data.upcomingExtra ? `<p class="tv-more">+${data.upcomingExtra} more in queue</p>` : '')
     : '<p class="muted">No songs queued yet.</p>'));
   part('tv-podium', JSON.stringify(data.leaders), '<h2>Top 3</h2>' + (data.leaders.length
     ? '<div class="tv-podium-grid">' + data.leaders.map((song, i) => `<article class="tv-place tv-place-${i + 1}"><span class="tv-rank">${i + 1}</span><b class="tv-podium-score">${song.avg.toFixed(1)}<small>/10</small></b><h3>${esc(song.title)}</h3><p>${esc(song.submitter)}</p></article>`).join('') + '</div>'
