@@ -17,7 +17,24 @@ Built with Flask and SQLite. It runs in a single Docker container and needs no a
 - A three-phase layout focuses on the queue, voting, then the reveal. Song submission lives in the queue accordion and closes after submitting; administrative host controls are also collapsible.
 - A permanent small SVG/title bar keeps more room available for gameplay from the join screen onward.
 - Phase transitions, voting glow, reveal lighting, score count-up, and voter-chip bounces add movement. Reduced-motion preferences are respected; newer browser animation features have fallbacks.
+- Phones buzz on supported browsers when a score snaps to a whole number, when the drumroll starts, and when the score lands. iPhones do not vibrate in Safari; everything still works there without the buzz.
 - Smart refresh checks for changes 1 second after each completed foreground refresh, or every 15 seconds when hidden. Returning to the page or completing an action requests an immediate refresh. Unchanged state skips the redraw; slow requests never overlap, time out after 10 seconds, and retry with backoff up to 30 seconds. Browser offline detection pauses requests until the connection returns.
+
+**Living room TV screen** (`/?tv`)
+- Open `http://<server-ip>:8000/?tv` on a laptop, smart TV, or streaming stick and the page becomes a display only. It never joins the game, never takes a seat, and has no buttons to press.
+- **Scan to join:** the TV shows a QR code and the plain network address, so guests can join from the couch without typing an IP. The code is drawn on the page by `static/js/qr.js` and needs no internet, CDN, or external library.
+- **Between rounds:** a large QR hero and player pills sit on the left, with the next two queued songs (shown as mystery picks, plus a count of anything still waiting) and the Top 3 podium on the right.
+- **While a song plays:** the QR code shrinks to a small badge in the header corner, and the stage shows the song title, artist, the "keep your poker face" reminder, and live voter chips.
+- **At the reveal:** the results take the full width of the screen in two columns, sized to fit a 16:9 display without scrolling. The title spans the top, the left column holds the score, verdict, submitter unmask, prediction roast, and the Champion and Executioner cards, and the right column holds the category bars and each player's average as a pill badge.
+- Everything is scaled for reading from across the room, and the whole mode is scoped to `body[data-mode="tv"]` so phone layouts are untouched.
+
+**The reveal, beat by beat**
+Phones and the TV run the same timed sequence, so a phone that refreshed early cannot spoil the room:
+1. **Drumroll (0 to 1.5 seconds):** the score and the submitter stay hidden behind a pulsing drumroll indicator, with a buzz on phones that support vibration.
+2. **Verdict (1.5 to 2.5 seconds):** the room average and the tier label appear together.
+3. **Unmasking (2.5 seconds on):** the submitter is revealed, followed by the prediction roast, the highest and lowest voter, the category bars, and the full player breakdown.
+
+A screen that opens or reloads on a song that was already revealed skips straight to the finished state.
 
 **Host** (unlocked with the host PIN)
 - Choose which queued song plays next, or remove a queued song.
@@ -51,7 +68,7 @@ cp .env.example .env    # then edit .env and set HOST_PIN
 docker compose up -d
 ```
 
-Open `http://<server-ip>:8000` on any phone on the same network. Game data is stored in `./data`.
+Open `http://<server-ip>:8000` on any phone on the same network, and `http://<server-ip>:8000/?tv` on the television. Game data is stored in `./data`.
 
 ### Docker without Compose
 
@@ -114,12 +131,13 @@ Changing `CATEGORIES` and restarting keeps existing scores for categories that r
 
 ## How a game night works
 
-1. Everyone opens the app and joins with a name.
-2. Players submit songs.
-3. The host unlocks the host controls with the PIN and picks the first song.
-4. Everyone except the submitter scores it, without seeing who picked it. The submitter keeps a poker face and can save a prediction of the final average. Scores and predictions remain editable until the reveal.
-5. The host reveals the scores, submitter, saved prediction, and player breakdown, then picks the next song.
-6. At the end, the host taps **Save tonight and start a new night**. The results move into the archive and everyone rejoins for a fresh game.
+1. Open the TV screen on the television: `http://<server-ip>:8000/?tv`.
+2. Everyone else scans the QR code on the TV, or opens the address, and joins with a name.
+3. Players submit songs.
+4. The host unlocks the host controls with the PIN and picks the first song.
+5. Everyone except the submitter scores it, without seeing who picked it. The submitter keeps a poker face and can save a prediction of the final average. Scores and predictions remain editable until the reveal.
+6. The host reveals the scores. The TV and every phone drumroll together, then show the average, the submitter, the prediction, and the player breakdown.
+7. At the end, the host taps **Save tonight and start a new night**. The results move into the archive and everyone rejoins for a fresh game.
 
 ## Project structure
 
@@ -136,12 +154,13 @@ Changing `CATEGORIES` and restarting keeps existing scores for categories that r
 │   ├── game.py             # Player actions: state, leaderboard data, join, submit, score, predict, lookup
 │   └── host.py             # Host actions: pick song, reveal, remove, new night, reset
 ├── static/
-│   ├── index.html          # Game page
+│   ├── index.html          # Game page, including the TV lobby and sidebar markup
 │   ├── leaderboard.html    # Leaderboard page
 │   ├── icon.png            # App icon
 │   ├── icon.svg            # Compact header logo
 │   ├── css/                # One stylesheet per page, plus shared awards.css
-│   └── js/                 # Page scripts, awards.js, and smart-refresh.js (poll scheduler)
+│   └── js/                 # Page scripts, awards.js, smart-refresh.js (poll scheduler),
+│                           #   and qr.js (offline QR code drawn as inline SVG)
 ├── tests/                  # Browser-independent refresh tests and Flask/SQLite state tests
 ├── Dockerfile
 ├── docker-compose.yml
@@ -169,6 +188,8 @@ Responses are JSON except an unchanged conditional `/api/state` request, which r
 
 Host actions: `check`, `current`, `reveal`, `remove`, `remove_player`, `newnight`, `reset`.
 
+The TV screen reads `/api/state` like any other device and never posts to it. A page in TV mode refuses to send scores, predictions, or host commands.
+
 ## Tests and updates
 
 Run the refresh scheduler tests with Node.js 18 or newer (no npm dependencies), and the state tests with Python after installing `requirements.txt`:
@@ -186,7 +207,7 @@ After applying a patch, rebuild and recreate the container to serve the new file
 docker compose up -d --build
 ```
 
-Reload any already-open phones once to load updated scripts. With CasaOS, rebuild the image and recreate the app as described above. Existing game data stays in the mounted data folder. The refresh revision table and its triggers are installed automatically on startup, with no manual database reset.
+Reload any already-open phones and the TV once to load updated scripts. With CasaOS, rebuild the image and recreate the app as described above. Existing game data stays in the mounted data folder. The refresh revision table and its triggers are installed automatically on startup, with no manual database reset.
 
 ## Data and backups
 
@@ -197,6 +218,9 @@ Reload any already-open phones once to load updated scripts. With CasaOS, rebuil
 ## Troubleshooting
 
 - **A guest's phone can't reach the page** (`ERR_TOO_MANY_RETRIES`, "site can't be reached"). On newer Android versions, allow **Nearby devices** for their browser under Settings, Apps, the browser, Permissions. Also check that they are on the same Wi-Fi (not a guest network) and that Android isn't switching them to mobile data.
+- **The QR code or the address on the TV is wrong.** The code is built from the address the TV itself loaded. If the TV opened `localhost` or `127.0.0.1`, reopen it with the machine's network address (`http://192.168.x.x:8000/?tv`) so the code points somewhere a phone can reach.
+- **The TV screen shows a phone layout.** The TV mode only turns on for the `/?tv` address. Add `?tv` to the end of the address, or use the **Open Living Room TV Screen** link on the join screen.
+- **The TV screen looks too tall for the display.** The reveal layout is sized for a 16:9 screen. If the browser is showing toolbars or the window is short, the page can still scroll rather than cut anything off.
 - **Can't unlock host controls.** The PIN is whatever `HOST_PIN` was when the container was created. Check it with `docker exec <container> printenv HOST_PIN`.
 - **A voter chip stays pending.** It includes everyone who joined, including stale names. Remove absent players in the host controls. The submitter's chip checks only after saving a prediction; a prediction is optional and does not prevent the host from revealing.
 - **Title auto-fill is empty.** The server needs internet access to look up links. Spotify only returns the track name, so type the artist by hand.
@@ -207,6 +231,8 @@ Reload any already-open phones once to load updated scripts. With CasaOS, rebuil
 - One game at a time. There are no rooms yet.
 - The host PIN is a shared secret sent over plain HTTP, which is fine on a home network. Don't expose the app directly to the internet.
 - Links are limited to Spotify tracks and YouTube videos. A Spotify link and a YouTube link for the same song are not matched to each other.
+- The TV screen is a mirror of the game state on that device's clock. Every screen runs the same reveal timing, but each one starts it when its own refresh arrives, so a phone can be a fraction of a second ahead of the TV.
+- Vibration only works in browsers that support it. Chrome on Android buzzes; Safari on iPhone does not.
 
 ## License
 
