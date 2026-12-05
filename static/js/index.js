@@ -10,12 +10,13 @@ const sig = {};
 
 // Shared reveal clock: render only the information allowed in this beat.
 // Identical durations on phones and TV; polling arrival is not a server timestamp.
-const REVEAL_BEAT_MS = 1000;
+const REVEAL_BEAT_ENDS = [1500, 2500]; // Drumroll ends, then score-only ends.
 let revealClock = null, revealTimer = null;
 function revealBeat(song, now = performance.now()) {
   if (!song || !song.revealed) return 0;
   if (!revealClock || revealClock.id !== song.id) return 3;
-  return Math.min(3, 1 + Math.floor(Math.max(0, now - revealClock.started) / REVEAL_BEAT_MS));
+  const elapsed = Math.max(0, now - revealClock.started);
+  return elapsed < REVEAL_BEAT_ENDS[0] ? 1 : elapsed < REVEAL_BEAT_ENDS[1] ? 2 : 3;
 }
 function observeReveal(previous, next) {
   const song = next.songs.find(s => s.id === next.current);
@@ -36,8 +37,8 @@ function scheduleReveal() {
   clearTimeout(revealTimer);
   if (!revealClock) return;
   const elapsed = Math.max(0, performance.now() - revealClock.started);
-  if (elapsed >= 2 * REVEAL_BEAT_MS) { revealTimer = null; return; }
-  const boundary = (Math.floor(elapsed / REVEAL_BEAT_MS) + 1) * REVEAL_BEAT_MS;
+  const boundary = REVEAL_BEAT_ENDS.find(end => end > elapsed);
+  if (boundary == null) { revealTimer = null; return; }
   revealTimer = setTimeout(() => {
     const song = S && S.songs.find(s => s.id === S.current);
     if (!song || !revealClock || song.id !== revealClock.id || !song.revealed) return;
@@ -63,7 +64,7 @@ if (tv) {
   try { $('#tv-qr-image').innerHTML = createJoinQR(window.location.origin); }
   catch (e) { $('#tv-qr-image').textContent = 'Join at the address below'; }
 }
-const TV_UPNEXT_LIMIT = 3;
+const TV_UPNEXT_LIMIT = 2;
 function tvLobbyData(st) {
   const queued = st.songs.filter(s => !s.revealed && s.id !== st.current)
     .map(s => ({id: s.id, title: s.title, artist: s.artist}));
@@ -81,7 +82,7 @@ function renderTvLobby(p) {
   const lobby = p === 'queue', qr = $('#tv-qr');
   $('#tv-lobby').hidden = !lobby;
   const sidebar = $('#tv-sidebar');
-  sidebar.hidden = lobby;
+  sidebar.hidden = lobby || p === 'reveal'; // Reveal takes the full width.
   const boardHome = lobby ? $('.tv-lobby-right') : sidebar;
   for (const id of ['tv-podium', 'tv-upnext']) {
     const board = $('#' + id);
@@ -94,9 +95,8 @@ function renderTvLobby(p) {
   part('tv-players', JSON.stringify(data.players), data.players.length
     ? data.players.map(player => `<span class="tv-player">${esc(player.name)}</span>`).join('')
     : '<p class="muted">Waiting for players to join.</p>');
-  part('tv-upnext', JSON.stringify(data.upcoming) + ':' + data.upcomingExtra, '<h2>Up next</h2>' + (data.upcoming.length
-    ? data.upcoming.map(song => `<div class="tv-song"><span><b>${esc(song.title)}</b>${song.artist ? `<small>${esc(song.artist)}</small>` : ''}</span><span class="tv-mystery">Mystery pick</span></div>`).join('') +
-      (data.upcomingExtra ? `<p class="tv-more">+${data.upcomingExtra} more in queue</p>` : '')
+  part('tv-upnext', JSON.stringify(data.upcoming) + ':' + data.upcomingExtra, '<h2>Up next' + (data.upcomingExtra ? ` <span class="tv-more">+${data.upcomingExtra} in queue</span>` : '') + '</h2>' + (data.upcoming.length
+    ? data.upcoming.map(song => `<div class="tv-song"><span><b>${esc(song.title)}</b>${song.artist ? `<small>${esc(song.artist)}</small>` : ''}</span><span class="tv-mystery">Mystery pick</span></div>`).join('')
     : '<p class="muted">No songs queued yet.</p>'));
   part('tv-podium', JSON.stringify(data.leaders), '<h2>Top 3</h2>' + (data.leaders.length
     ? '<div class="tv-podium-grid">' + data.leaders.map((song, i) => `<article class="tv-place tv-place-${i + 1}"><span class="tv-rank">${i + 1}</span><b class="tv-podium-score">${song.avg.toFixed(1)}<small>/10</small></b><h3>${esc(song.title)}</h3><p>${esc(song.submitter)}</p></article>`).join('') + '</div>'
@@ -171,18 +171,29 @@ function extremes(c) {
 }
 
 function results(c, beat = revealBeat(c)) {
-  if (beat === 1) return '<p class="drumroll" role="status">Drumroll...</p>';
+  if (beat === 1) return '<p class="drumroll" role="status"><span aria-hidden="true">🥁</span> Drumroll...</p>';
   const r = c.results;
   const score = `<div class="reveal-score"><div class="big">${r.avg.toFixed(1)}<small>/10</small></div>` +
     `<p class="marquee">${tier(r.avg)[2]}</p></div>`;
   if (beat === 2) return score;
-  const picked = `<p class="unmask">Picked by: <b class="picker">${esc(c.submitter)}</b></p>`;
+  const picked = tv
+    ? `<p class="unmask unmask-banner"><span class="unmask-label">🎭 Submitter unmasked</span> <b class="picker">${esc(c.submitter)}</b></p>`
+    : `<p class="unmask">Picked by: <b class="picker">${esc(c.submitter)}</b></p>`;
   if (!r.votes.length) return score + picked + '<p class="muted">No votes were cast.</p>';
-  return score + '<div class="reveal-details">' + picked + verdict(c) + extremes(c) +
+  return score + '<div class="reveal-details"><div class="reveal-drama">' + picked + verdict(c) + extremes(c) + '</div><div class="reveal-data">' +
     S.categories.map((k, i) => `<div class="res" style="--i:${i}"><span>${esc(k.name)}</span><div class="bar"><i style="width:${r.cat[k.id] * 10}%"></i></div><b>${r.cat[k.id].toFixed(1)}</b></div>`).join('') +
-    (tv ? `<div class="tv-breakdown"><h3>Who gave what</h3>` : `<details open><summary>Who gave what</summary>`) +
-    `<p class="muted">${S.categories.map(k => esc(k.name)).join(', ')}</p>` +
-    r.votes.map(v => `<p><b>${esc(v.name)}</b>: ${S.categories.map(k => v.scores[k.id]).join(', ')}</p>`).join('') + (tv ? `</div>` : `</details>`) + '</div>';
+    (tv ? tvVoterGrid(r.votes) : `<details open><summary>Who gave what</summary>` +
+      `<p class="muted">${S.categories.map(k => esc(k.name)).join(', ')}</p>` +
+      r.votes.map(v => `<p><b>${esc(v.name)}</b>: ${S.categories.map(k => v.scores[k.id]).join(', ')}</p>`).join('') + `</details>`) + '</div></div>';
+}
+
+// TV only: one average badge per voter, laid out two per row.
+function tvVoterGrid(votes) {
+  const n = S.categories.length || 1;
+  return '<div class="tv-breakdown"><h3>Who gave what</h3><div class="tv-voter-grid">' + votes.map(v => {
+    const avg = S.categories.reduce((a, k) => a + (+v.scores[k.id] || 0), 0) / n;
+    return `<p class="tv-voter-badge"><span class="tv-voter-name">${esc(v.name)}</span><b class="tv-voter-avg">${avg.toFixed(1)}</b></p>`;
+  }).join('') + '</div></div>';
 }
 
 // How close the submitter's guess landed. Only shown after the reveal.

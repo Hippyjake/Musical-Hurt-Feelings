@@ -195,7 +195,7 @@ body[data-mode="tv"] #tv-players{display:grid;grid-template-columns:repeat(2,min
 body[data-mode="tv"] #tv-players>p{grid-column:1/-1}
 body[data-mode="tv"] .tv-player{display:flex;align-items:center;justify-content:center;min-height:60px;padding:12px 18px;border:1px solid var(--rim);border-radius:999px;background:var(--surface-1);font-size:24px;font-weight:700;text-align:center;overflow-wrap:anywhere;min-width:0}
 body[data-mode="tv"] #tv-podium{margin-top:36px}
-body[data-mode="tv"] .tv-song{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0;border-top:1px solid var(--line)}
+body[data-mode="tv"] .tv-song{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--line)}
 body[data-mode="tv"] .tv-song>span:first-child{min-width:0;overflow-wrap:anywhere}
 body[data-mode="tv"] .tv-song b{font-size:24px}
 body[data-mode="tv"] .tv-song small{font-size:20px;margin-top:4px}
@@ -209,7 +209,7 @@ body[data-mode="tv"] .tv-podium-score{display:block;margin:12px 0;font:400 44px/
 body[data-mode="tv"] .tv-podium-score small{display:inline;font:400 16px/1 var(--poster)}
 body[data-mode="tv"] .tv-place h3{margin:12px 0 6px;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body[data-mode="tv"] .tv-place p{margin:0;font-size:16px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-body[data-mode="tv"] .tv-more{margin:16px 0 0;font-size:18px;font-weight:700;color:var(--mute)}
+body[data-mode="tv"] .tv-more{margin-left:10px;font:700 18px/1 inherit;color:var(--mute);white-space:nowrap}
 body[data-mode="tv"] #tv-lobby .muted{font-size:20px}
 body[data-mode="tv"][data-tv-phase="queue"] #game{display:none}
 body[data-mode="tv"] #tv-qr-mini{flex:0 0 auto;min-width:280px}
@@ -280,4 +280,52 @@ body[data-mode="tv"] #tv-sidebar .tv-place h3{font-size:18px}
   body[data-mode="tv"] #game{grid-template-columns:minmax(0,1fr)}
   body[data-mode="tv"] #tv-sidebar{grid-column:1;grid-row:2}
   body[data-mode="tv"] #now .extremes{grid-template-columns:minmax(0,1fr)}
+}
+
+/* Part 2: phone drumroll hero, full-width TV reveal split. */
+#now .drumroll{min-height:180px;margin:20px 0;border:2px dashed var(--hit);border-radius:18px;font-size:44px;gap:12px;text-align:center}
+body[data-mode="tv"][data-tv-phase="reveal"] #game>#now{grid-column:1/-1}
+body[data-mode="tv"][data-tv-phase="reveal"] #tv-sidebar{display:none}
+body[data-mode="tv"] #now .reveal[data-beat="3"]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:48px;align-items:start}
+body[data-mode="tv"] #now .reveal[data-beat="3"]>*{grid-column:1}
+body[data-mode="tv"] #now .reveal[data-beat="3"] .reveal-details{display:contents}
+body[data-mode="tv"] #now .reveal[data-beat="3"] .reveal-data{grid-column:2;grid-row:1/span 4;min-width:0}
+body[data-mode="tv"] #now .reveal[data-beat="3"] .reveal-score{margin:12px 0}
+body[data-mode="tv"] #now .reveal[data-beat="3"] .big{font-size:120px}
+body[data-mode="tv"] #now .reveal[data-beat="3"] .res{margin:10px 0}
+body[data-mode="tv"] #now .reveal[data-beat="3"] .tv-breakdown h3{margin-top:18px}
+body[data-mode="tv"] #now .reveal[data-beat="3"] .tv-breakdown p{margin:6px 0}
+@media(max-width:700px){
+  body[data-mode="tv"] #now .reveal[data-beat="3"]{grid-template-columns:minmax(0,1fr)}
+  body[data-mode="tv"] #now .reveal[data-beat="3"] .reveal-data{grid-column:1;grid-row:auto}
+}
+
+/* TV reveal: full-width title, unmask banner, voter badges, 16:9 fit. */
+body[data-mode="tv"]{padding:0 24px 16px;max-height:100vh;overflow-y:auto}
+body[data-mode="tv"] header{min-height:64px}
+body[data-mode="tv"][data-tv-phase="reveal"] #game>#now{padding:20px 28px}
+body[data-mode="tv"] #now .reveal[data-beat="3"]>h2,body[data-mode="tv"] #now .reveal[data-beat="3"]>p.muted{grid-column:1/-1;margin:0 0 6px}
+body[data-mode="tv"] #now .reveal[data-beat="3"]>h2{line-height:1.1}
+body[data-mode="tv"] #now .reveal[data-beat="3"] .reveal-score{grid-row:3;margin:6px 0 10px}
+body[data-mode="tv"] #now .reveal[data-beat="3"] .reveal-drama{grid-row:4;min-width:0}
+body[data-mode="tv"] #now .reveal[data-beat="3"] .reveal-data{grid-row:3/span 2}
+body[data-mode="tv"] #now .reveal[data-beat="3"] .big{font-size:92px}
+body[data-mode="tv"] #now .reveal[data-beat="3"] .res{margin:6px 0;font-size:20px}
+body[data-mode="tv"] #now .unmask-banner{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin:8px 0 6px;padding:10px 18px;border:2px solid var(--hit);border-radius:16px;background:#0d0817;box-shadow:0 0 18px var(--hit),inset 0 0 12px rgba(255,255,255,.06);font-size:26px;animation:unmask-pop .45s cubic-bezier(.2,1.4,.4,1) both}
+body[data-mode="tv"] #now .unmask-label{font-size:16px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+body[data-mode="tv"] #now .unmask-banner .picker{font-size:34px;letter-spacing:.04em;text-transform:uppercase}
+@keyframes unmask-pop{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
+body[data-mode="tv"] #now .prediction{font-size:20px;margin:4px 0 10px}
+body[data-mode="tv"] #now .extremes{margin:10px 0 0;gap:12px}
+body[data-mode="tv"] #now .extremes p{padding:10px 14px;font-size:18px}
+body[data-mode="tv"] #now .extremes b{font-size:22px;margin:4px 0}
+body[data-mode="tv"] #now .extremes span{font-size:28px}
+body[data-mode="tv"] #now .reveal[data-beat="3"] .tv-breakdown h3{margin:14px 0 8px}
+body[data-mode="tv"] #now .tv-voter-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 14px}
+body[data-mode="tv"] #now .reveal[data-beat="3"] .tv-voter-badge{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;padding:8px 16px;border:1px solid var(--edge);border-radius:999px;background:#0d0817;min-width:0}
+body[data-mode="tv"] #now .tv-voter-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700}
+body[data-mode="tv"] #now .tv-voter-avg{font:400 26px/1 var(--poster);color:var(--tv-gold)}
+@media(prefers-reduced-motion:reduce){body[data-mode="tv"] #now .unmask-banner{animation:none}}
+@media(max-width:700px){
+  body[data-mode="tv"] #now .reveal[data-beat="3"] .reveal-score,body[data-mode="tv"] #now .reveal[data-beat="3"] .reveal-drama,body[data-mode="tv"] #now .reveal[data-beat="3"] .reveal-data{grid-row:auto}
 }
