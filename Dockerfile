@@ -5,4 +5,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 ENV DB_PATH=/data/game.db
 EXPOSE 8000
-CMD ["gunicorn", "-b", "0.0.0.0:8000", "-w", "1", "--threads", "4", "run:app"]
+CMD ["gunicorn", "-b", "0.0.0.0:8000", "-w", "1", "--threads", "8", "run:app"]
