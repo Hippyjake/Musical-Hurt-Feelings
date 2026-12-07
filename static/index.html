@@ -56,7 +56,10 @@
       <details id="submit">
         <summary>Submit a song</summary>
         <form onsubmit="event.preventDefault();addSong(this)">
-          <input name="link" type="text" inputmode="url" placeholder="Spotify or YouTube link (optional)" onchange="lookup(this)" onpaste="setTimeout(()=>this.blur(),0)">
+          <div class="song-link-field">
+            <input name="link" type="text" inputmode="url" placeholder="Spotify or YouTube link (optional)" aria-label="Spotify or YouTube link (optional)" aria-describedby="song-link-status" autocomplete="off" autocapitalize="none" spellcheck="false">
+            <p id="song-link-status" class="song-link-status" role="status" aria-live="polite" aria-atomic="true"></p>
+          </div>
           <input name="title" type="text" maxlength="120" placeholder="Song title" required>
           <input name="artist" type="text" maxlength="120" placeholder="Artist">
           <button>Submit song</button>

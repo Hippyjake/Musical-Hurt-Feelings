@@ -368,7 +368,7 @@ function leave() { me = null; localStorage.removeItem('mhf_me'); render(); refre
 
 async function addSong(form) {
   const f = Object.fromEntries(new FormData(form));
-  try { await api('songs', {...f, player_id: me.id}); form.reset(); $('#submit').open = false; toast('Song submitted.'); refresh(); }
+  try { await api('songs', {...f, player_id: me.id}); cancelSongLookup(); songLookup.autofill = {}; form.reset(); $('#submit').open = false; toast('Song submitted.'); refresh(); }
   catch (e) { toast(e.message); }
 }
 
@@ -396,17 +396,100 @@ function unlock() {
   const p = prompt('Host PIN');
   if (p) { pin = p; sessionStorage.setItem('mhf_pin', p); host('check'); }
 }
-async function lookup(inp) {
-  const f = inp.form.elements, v = inp.value.trim();
-  if (!v) return;
-  try {
-    const r = await api('lookup?url=' + encodeURIComponent(v));
-    inp.value = r.link;
-    if (!f.title.value) f.title.value = r.title;
-    if (!f.artist.value) f.artist.value = r.artist;
-    if (!r.title) toast('Could not fetch details. Fill them in.');
-  } catch (e) { toast(e.message); }
+// Song-link lookup never moves focus or closes the mobile keyboard.
+const SONG_LOOKUP_DELAY = 300;
+const SONG_LOOKUP_TIMEOUT = 6000;
+const songLookup = {timer: null, controller: null, version: 0, autofill: {}};
+function songLinkStatus(message = '', loading = false) {
+  const box = $('.song-link-field'), status = $('#song-link-status');
+  box.classList.toggle('is-loading', loading);
+  box.setAttribute('aria-busy', String(loading));
+  status.textContent = message;
 }
+function cancelSongLookup() {
+  clearTimeout(songLookup.timer);
+  songLookup.timer = null;
+  if (songLookup.controller) songLookup.controller.abort();
+  songLookup.controller = null;
+  songLookup.version++;
+  songLinkStatus();
+}
+// Match the currently supported backend formats, not arbitrary URLs/hosts.
+function supportedSongLink(raw) {
+  try {
+    const u = new URL(raw), host = u.hostname.toLowerCase();
+    if (!['http:', 'https:'].includes(u.protocol)) return false;
+    if (host === 'open.spotify.com') return /^\/(?:intl-[a-z-]+\/)?track\/[A-Za-z0-9]{22}\/?$/.test(u.pathname);
+    if (host === 'youtu.be') return /^\/[A-Za-z0-9_-]{11}$/.test(u.pathname);
+    if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com'].includes(host)) {
+      return u.pathname === '/watch' && /^[A-Za-z0-9_-]{11}$/.test(u.searchParams.get('v') || '');
+    }
+  } catch (e) {}
+  return false;
+}
+function scheduleSongLookup(inp) {
+  cancelSongLookup();
+  // A changed link must not retain details belonging to the previous song.
+  for (const name of ['title', 'artist']) {
+    if (inp.form.elements[name].value === songLookup.autofill[name]) inp.form.elements[name].value = '';
+    delete songLookup.autofill[name];
+  }
+  const value = inp.value.trim();
+  if (!value) return;
+  if (!supportedSongLink(value)) {
+    songLinkStatus('Use a Spotify track or YouTube video link, or enter details manually.');
+    return;
+  }
+  const version = songLookup.version;
+  songLookup.timer = setTimeout(() => lookup(inp, version), SONG_LOOKUP_DELAY);
+}
+async function lookup(inp, version = songLookup.version) {
+  const f = inp.form.elements, value = inp.value.trim();
+  if (version !== songLookup.version || !supportedSongLink(value)) return;
+  songLookup.timer = null;
+  const controller = new AbortController();
+  songLookup.controller = controller;
+  const timeout = setTimeout(() => controller.abort(), SONG_LOOKUP_TIMEOUT);
+  songLinkStatus('Finding song details…', true);
+  const current = () => version === songLookup.version && inp.value.trim() === value;
+  try {
+    const response = await fetch('/api/lookup?url=' + encodeURIComponent(value), {signal: controller.signal});
+    const r = await response.json();
+    if (!current()) return;
+    if (!response.ok) throw new Error('Lookup failed');
+    // Do not rewrite the URL under the caret. The submit endpoint canonicalizes it.
+    for (const name of ['title', 'artist']) {
+      if ((!f[name].value || f[name].value === songLookup.autofill[name]) && r[name]) {
+        f[name].value = r[name];
+        songLookup.autofill[name] = r[name];
+      }
+    }
+    songLinkStatus(!r.title ? 'Details unavailable. Enter the song title and artist.'
+      : !r.artist ? 'Song found. Add the artist if needed.' : 'Song details found.');
+  } catch (e) {
+    if (current()) songLinkStatus('Could not fetch details. Enter the song title and artist.');
+  } finally {
+    clearTimeout(timeout);
+    if (current()) {
+      songLookup.controller = null;
+      $('.song-link-field').classList.remove('is-loading');
+      $('.song-link-field').setAttribute('aria-busy', 'false');
+    }
+  }
+}
+if (!tv) {
+  const songLinkInput = $('#submit input[name="link"]');
+  songLinkInput.addEventListener('input', event => {
+    if (event.isComposing) cancelSongLookup();
+    else scheduleSongLookup(songLinkInput);
+  });
+  songLinkInput.addEventListener('compositionend', () => scheduleSongLookup(songLinkInput));
+  // A user's edit is never treated as disposable autofill, even if later restored.
+  for (const name of ['title', 'artist']) {
+    $('#submit input[name="' + name + '"]').addEventListener('input', () => delete songLookup.autofill[name]);
+  }
+}
+// End song-link lookup.
 function removePlayer(id) { if (confirm('Remove this player and their unrevealed songs and votes?')) host('remove_player', {player_id: id}); }
 function stepDown() { pin = ''; sessionStorage.removeItem('mhf_pin'); render(); toast('You are no longer the host.'); }
 function removeSong(id) { if (confirm('Remove this song from the queue?')) host('remove', {song_id: id}); }

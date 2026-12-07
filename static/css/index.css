@@ -13,7 +13,7 @@ button{width:100%;margin-top:8px;padding:12px 16px;background:var(--hit);color:v
 button.sm{width:auto;margin:0;padding:6px 14px}
 button.ghost{background:none;color:var(--mute);border:1px solid var(--line)}
 button.link{width:auto;margin:0 0 0 6px;padding:0;background:none;color:var(--hit);font-weight:400;text-decoration:underline}
-button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 a{color:var(--hit)}
 em{color:var(--hit);font-style:normal;font-size:14px}
 .acts{display:flex;align-items:center;gap:8px}
@@ -329,3 +329,11 @@ body[data-mode="tv"] #now .tv-voter-avg{font:400 26px/1 var(--poster);color:var(
 @media(max-width:700px){
   body[data-mode="tv"] #now .reveal[data-beat="3"] .reveal-score,body[data-mode="tv"] #now .reveal[data-beat="3"] .reveal-drama,body[data-mode="tv"] #now .reveal[data-beat="3"] .reveal-data{grid-row:auto}
 }
+
+/* Song-link feedback reserves space and leaves inputs/focus untouched. */
+.song-link-field{min-width:0}
+.song-link-status{display:flex;align-items:center;gap:8px;min-height:2.9em;margin:0 0 4px;color:var(--mute);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.song-link-field.is-loading input{border-color:var(--hit)}
+.song-link-field.is-loading .song-link-status::before{content:"";flex:0 0 14px;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--hit);border-radius:50%;animation:songLinkSpin .8s linear infinite}
+@keyframes songLinkSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.song-link-field.is-loading .song-link-status::before{animation:none}}
