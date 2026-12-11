@@ -57,6 +57,44 @@ function visibleRevealed(st) {
 }
 // End shared reveal clock.
 
+// Logo motion is presentation-only: use the existing reveal clock, never polling redraws.
+let heartTimer = null, heartRevealKey = null;
+function animateHeart(motion) {
+  const heart = $('.brand-heart');
+  if (!heart) return;
+  clearTimeout(heartTimer);
+  heartTimer = null;
+  heart.removeAttribute('data-heart-motion');
+  if (!motion) return;
+  // Restart the same finite animation after another successful action.
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) void heart.getBoundingClientRect();
+  heart.dataset.heartMotion = motion;
+  if (motion !== 'drumroll') heartTimer = setTimeout(() => {
+    heart.removeAttribute('data-heart-motion');
+    heartTimer = null;
+  }, motion === 'thump' ? 600 : 650);
+}
+function syncHeartReveal(song) {
+  const live = song && song.revealed && revealClock && revealClock.id === song.id;
+  if (!live) {
+    heartRevealKey = null;
+    const heart = $('.brand-heart');
+    if (heart && heart.dataset.heartMotion === 'drumroll') animateHeart(null);
+    return;
+  }
+  const beat = revealBeat(song), key = song.id + ':' + beat;
+  if (heartRevealKey === key) return;
+  heartRevealKey = key;
+  if (beat === 1) animateHeart('drumroll');
+  else if (beat === 2) animateHeart('burst');
+  else {
+    const heart = $('.brand-heart');
+    if (heart && heart.dataset.heartMotion === 'drumroll') animateHeart(null);
+  }
+}
+// End logo motion.
+
+
 
 // TV-only presentation: no player registration, links, or write requests.
 if (tv) {
@@ -241,6 +279,7 @@ function render() {
   if (!tv && !me) return;
 
   const c = S.songs.find(s => s.id === S.current);
+  syncHeartReveal(c);
   const [k, html] = nowView(c);
   if (part('now', k, html)) {
     if (!c || !c.revealed) enter($('#now'));
@@ -368,19 +407,19 @@ function leave() { me = null; localStorage.removeItem('mhf_me'); render(); refre
 
 async function addSong(form) {
   const f = Object.fromEntries(new FormData(form));
-  try { await api('songs', {...f, player_id: me.id}); cancelSongLookup(); songLookup.autofill = {}; form.reset(); $('#submit').open = false; toast('Song submitted.'); refresh(); }
+  try { await api('songs', {...f, player_id: me.id}); cancelSongLookup(); songLookup.autofill = {}; form.reset(); $('#submit').open = false; animateHeart('thump'); toast('Song submitted.'); refresh(); }
   catch (e) { toast(e.message); }
 }
 
 async function send(id) {
   const scores = {};
   document.querySelectorAll('#now input[type=range]').forEach(i => scores[i.dataset.k] = i.value);
-  try { await api('score', {player_id: me.id, song_id: id, scores}); haptic.lock(); toast('Scores locked in.'); refresh(); }
+  try { await api('score', {player_id: me.id, song_id: id, scores}); haptic.lock(); animateHeart('thump'); toast('Scores locked in.'); refresh(); }
   catch (e) { toast(e.message); }
 }
 
 async function predict(id) {
-  try { await api('predict', {player_id: me.id, song_id: id, value: $('#pred').value}); haptic.lock(); toast('Prediction locked in.'); refresh(); }
+  try { await api('predict', {player_id: me.id, song_id: id, value: $('#pred').value}); haptic.lock(); animateHeart('thump'); toast('Prediction locked in.'); refresh(); }
   catch (e) { toast(e.message); }
 }
 

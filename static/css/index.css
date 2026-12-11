@@ -90,6 +90,17 @@ details[open]::details-content{block-size:auto}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0 8px;min-height:68px}
 .brand{display:flex;align-items:center;gap:8px;min-width:0;flex-shrink:0}
 .brand-icon{display:block;flex-shrink:0}
+/* Inline logo: only the broken heart moves; the note and header stay steady. */
+.brand-icon{color:var(--ink);overflow:visible}
+.brand-heart{fill:var(--hit);transform-box:fill-box;transform-origin:center;transition:fill .25s ease}
+.brand-heart[data-heart-motion="thump"]{animation:brandHeartThump .6s ease-in-out}
+.brand-heart[data-heart-motion="drumroll"]{animation:brandHeartDrumroll .5s ease-in-out infinite}
+.brand-heart[data-heart-motion="burst"]{animation:brandHeartBurst .65s ease-out}
+@keyframes brandHeartThump{0%,40%,100%{transform:scale(1)}15%{transform:scale(1.18)}60%{transform:scale(1.12)}}
+@keyframes brandHeartDrumroll{0%,100%{transform:scale(1);filter:drop-shadow(0 0 0 var(--hit))}50%{transform:scale(1.08);filter:drop-shadow(0 0 12px var(--hit))}}
+@keyframes brandHeartBurst{0%{transform:scale(1);filter:drop-shadow(0 0 0 var(--hit))}30%{transform:scale(1.22);filter:drop-shadow(0 0 24px var(--hit))}100%{transform:scale(1);filter:drop-shadow(0 0 0 var(--hit))}}
+@media(prefers-reduced-motion:reduce){.brand-heart{animation:none!important;transition:none;transform:none}.brand-heart[data-heart-motion]{filter:drop-shadow(0 0 8px var(--hit))}}
+
 header h1{margin:0;font:400 18px/1.2 var(--poster);white-space:nowrap}
 header #who{margin:0;min-width:0;color:var(--mute);font-size:12px;text-align:right;overflow-wrap:anywhere}
 header #who button{display:block;margin:0 0 0 auto;font-size:12px}
